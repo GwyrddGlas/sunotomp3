@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suno Downloader</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 15px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .status.error {
+            background: #fee;
+            color: #c33;
+            border: 1px solid #fcc;
+        }
+
+        .status.success {
+            background: #efe;
+            color: #3c3;
+            border: 1px solid #cfc;
+        }
+
+        .status.info {
+            background: #eef;
+            color: #33c;
+            border: 1px solid #ccf;
+        }
+
+        .example {
+            font-size: 12px;
+            color: #999;
+            margin-top: 4px;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Suno Downloader</h1>
+        <p class="subtitle">Download audio tracks from Suno share links</p>
+
+        <div class="input-group">
+            <label for="shareLink">Share Link *</label>
+            <input 
+                type="text" 
+                id="shareLink" 
+                placeholder="https://suno.com/song/..." 
+                autocomplete="off"
+            >
+            <div class="example">Example: https://suno.com/song/abc123-def456</div>
+        </div>
+
+        <div class="input-group">
+            <label for="songName">Song Name (optional)</label>
+            <input 
+                type="text" 
+                id="songName" 
+                placeholder="My Awesome Song" 
+                autocomplete="off"
+            >
+        </div>
+
+        <button id="downloadBtn" onclick="downloadAudio()">
+            Download Audio
+        </button>
+
+        <div id="status" class="status"></div>
+    </div>
+
+    <script>
+        const SUNO_CDN_URL = 'https://cdn1.suno.ai/';
+        const SUNO_SHARE_PREFIX = 'https://suno.com/song/';
+
+        function showStatus(message, type = 'info') {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+            statusEl.style.display = 'block';
+        }
+
+        function hideStatus() {
+            document.getElementById('status').style.display = 'none';
+        }
+
+        function extractSongId(shareLink) {
+            if (!shareLink || typeof shareLink !== 'string') {
+                return null;
+            }
+
+            shareLink = shareLink.trim();
+
+            if (!shareLink.toLowerCase().startsWith(SUNO_SHARE_PREFIX.toLowerCase())) {
+                return null;
+            }
+
+            let songId = shareLink.substring(SUNO_SHARE_PREFIX.length);
+            
+            // Remove query parameters and fragments
+            const queryIndex = songId.search(/[?#]/);
+            if (queryIndex > 0) {
+                songId = songId.substring(0, queryIndex);
+            }
+
+            return songId.trim() || null;
+        }
+
+        function sanitizeFileName(fileName) {
+            // Remove invalid filename characters
+            return fileName.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
+        }
+
+        async function downloadAudio() {
+            const shareLinkInput = document.getElementById('shareLink');
+            const songNameInput = document.getElementById('songName');
+            const downloadBtn = document.getElementById('downloadBtn');
+
+            const shareLink = shareLinkInput.value.trim();
+            const songName = songNameInput.value.trim();
+
+            // Validate input
+            if (!shareLink) {
+                showStatus('Please enter a Suno share link.', 'error');
+                shareLinkInput.focus();
+                return;
+            }
+
+            // Extract song ID
+            const songId = extractSongId(shareLink);
+            if (!songId) {
+                showStatus('Invalid share link format. Expected: https://suno.com/song/[song-id]', 'error');
+                return;
+            }
+
+            // Disable button and show loading state
+            downloadBtn.disabled = true;
+            downloadBtn.innerHTML = '<span class="spinner"></span>Downloading...';
+            hideStatus();
+
+            try {
+                const audioUrl = `${SUNO_CDN_URL}${songId}.mp3`;
+                
+                // Fetch the audio file
+                const response = await fetch(audioUrl);
+                
+                if (!response.ok) {
+                    throw new Error(`Server returned ${response.status}: ${response.statusText}`);
+                }
+
+                const blob = await response.blob();
+                
+                if (blob.size === 0) {
+                    throw new Error('Downloaded file is empty.');
+                }
+
+                // Create download link
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                
+                // Set filename
+                const fileName = songName 
+                    ? sanitizeFileName(songName) + '.mp3'
+                    : `${songId}.mp3`;
+                a.download = fileName;
+                
+                // Trigger download
+                document.body.appendChild(a);
+                a.click();
+                
+                // Cleanup
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+                
+                showStatus('✓ Audio downloaded successfully!', 'success');
+                
+            } catch (error) {
+                console.error('Download error:', error);
+                showStatus(`Error: ${error.message}`, 'error');
+            } finally {
+                // Re-enable button
+                downloadBtn.disabled = false;
+                downloadBtn.innerHTML = 'Download Audio';
+            }
+        }
+
+        // Allow Enter key to trigger download
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputs = document.querySelectorAll('input');
+            inputs.forEach(input => {
+                input.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') {
+                        downloadAudio();
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
