@@ -68,6 +68,44 @@
             border-color: #667eea;
         }
 
+        .format-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .format-option {
+            flex: 1;
+            position: relative;
+        }
+
+        .format-option input[type="radio"] {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        .format-option label {
+            display: block;
+            text-align: center;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            color: #555;
+            margin-bottom: 0;
+            transition: border-color 0.2s, background 0.2s, color 0.2s;
+        }
+
+        .format-option input[type="radio"]:checked + label {
+            border-color: #667eea;
+            background: #667eea;
+            color: white;
+        }
+
         button {
             width: 100%;
             padding: 14px;
@@ -79,6 +117,7 @@
             font-weight: 600;
             cursor: pointer;
             transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 10px;
         }
 
         button:hover:not(:disabled) {
@@ -146,7 +185,7 @@
 </head>
 <body>
     <div class="container">
-        <h1>🎵 Suno Downloader</h1>
+        <h1>Suno Downloader</h1>
         <p class="subtitle">Download audio tracks from Suno share links</p>
 
         <div class="input-group">
@@ -170,6 +209,21 @@
             >
         </div>
 
+        <div class="input-group">
+            <label>Format</label>
+            <div class="format-group">
+                <div class="format-option">
+                    <input type="radio" id="formatMp3" name="format" value="mp3" checked>
+                    <label for="formatMp3">MP3</label>
+                </div>
+                <div class="format-option">
+                    <input type="radio" id="formatWav" name="format" value="wav">
+                    <label for="formatWav">WAV</label>
+                </div>
+            </div>
+            <div class="example">WAV requires a Suno Premium subscription (you'll get a 401 error without it)</div>
+        </div>
+
         <button id="downloadBtn" onclick="downloadAudio()">
             Download Audio
         </button>
@@ -178,7 +232,7 @@
     </div>
 
     <script>
-        const SUNO_CDN_URL = 'https://cdn1.suno.ai/';
+        const SUNO_DOWNLOAD_API = 'https://studio-api-prod.suno.com/api/download/clip/';
         const SUNO_SHARE_PREFIX = 'https://suno.com/song/';
 
         function showStatus(message, type = 'info') {
@@ -190,6 +244,11 @@
 
         function hideStatus() {
             document.getElementById('status').style.display = 'none';
+        }
+
+        function getSelectedFormat() {
+            const checked = document.querySelector('input[name="format"]:checked');
+            return checked ? checked.value : 'mp3';
         }
 
         function extractSongId(shareLink) {
@@ -226,6 +285,7 @@
 
             const shareLink = shareLinkInput.value.trim();
             const songName = songNameInput.value.trim();
+            const format = getSelectedFormat();
 
             // Validate input
             if (!shareLink) {
@@ -243,16 +303,24 @@
 
             // Disable button and show loading state
             downloadBtn.disabled = true;
-            downloadBtn.innerHTML = '<span class="spinner"></span>Downloading...';
+            downloadBtn.innerHTML = `<span class="spinner"></span>Downloading ${format.toUpperCase()}...`;
             hideStatus();
 
             try {
-                const audioUrl = `${SUNO_CDN_URL}${songId}.mp3`;
-                
+                const audioUrl = `${SUNO_DOWNLOAD_API}${songId}?format=${format}`;
+
                 // Fetch the audio file
-                const response = await fetch(audioUrl);
-                
+                const response = await fetch(audioUrl, {
+                    credentials: 'include'
+                });
+
                 if (!response.ok) {
+                    if (response.status === 401 || response.status === 403) {
+                        const hint = format === 'wav'
+                            ? 'WAV downloads require a Suno Premium subscription.'
+                            : 'You may need to be logged into Suno in this browser.';
+                        throw new Error(`Not authorized. ${hint}`);
+                    }
                     throw new Error(`Server returned ${response.status}: ${response.statusText}`);
                 }
 
@@ -269,9 +337,10 @@
                 a.href = url;
                 
                 // Set filename
+                const extension = format === 'wav' ? 'wav' : 'mp3';
                 const fileName = songName 
-                    ? sanitizeFileName(songName) + '.mp3'
-                    : `${songId}.mp3`;
+                    ? sanitizeFileName(songName) + '.' + extension
+                    : `${songId}.${extension}`;
                 a.download = fileName;
                 
                 // Trigger download
@@ -282,7 +351,7 @@
                 window.URL.revokeObjectURL(url);
                 document.body.removeChild(a);
                 
-                showStatus('✓ Audio downloaded successfully!', 'success');
+                showStatus(`${format.toUpperCase()} downloaded successfully!`, 'success');
                 
             } catch (error) {
                 console.error('Download error:', error);
@@ -296,7 +365,7 @@
 
         // Allow Enter key to trigger download
         document.addEventListener('DOMContentLoaded', () => {
-            const inputs = document.querySelectorAll('input');
+            const inputs = document.querySelectorAll('input[type="text"]');
             inputs.forEach(input => {
                 input.addEventListener('keypress', (e) => {
                     if (e.key === 'Enter') {
