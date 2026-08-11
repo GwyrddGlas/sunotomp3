@@ -232,6 +232,7 @@
     </div>
 
     <script>
+        const SUNO_CDN_URL = 'https://cdn1.suno.ai/';
         const SUNO_DOWNLOAD_API = 'https://studio-api-prod.suno.com/api/download/clip/';
         const SUNO_SHARE_PREFIX = 'https://suno.com/song/';
 
@@ -307,11 +308,13 @@
             hideStatus();
 
             try {
-                const audioUrl = `${SUNO_DOWNLOAD_API}${songId}?format=${format}`;
+                // WAV is only available via the authenticated studio API and requires Premium?
+                const audioUrl = format === 'wav'
+                    ? `${SUNO_DOWNLOAD_API}${songId}?format=wav`
+                    : `${SUNO_CDN_URL}${songId}.mp3`;
 
-                // Fetch the audio file
                 const response = await fetch(audioUrl, {
-                    credentials: 'include'
+                    credentials: format === 'wav' ? 'include' : 'same-origin'
                 });
 
                 if (!response.ok) {
@@ -351,7 +354,7 @@
                 window.URL.revokeObjectURL(url);
                 document.body.removeChild(a);
                 
-                showStatus(`${format.toUpperCase()} downloaded successfully!`, 'success');
+                showStatus(`✓ ${format.toUpperCase()} downloaded successfully!`, 'success');
                 
             } catch (error) {
                 console.error('Download error:', error);
